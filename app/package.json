@@ -1,0 +1,36 @@
+{
+  "name": "macrochat",
+  "private": true,
+  "version": "6.0.0",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "contrast": "node scripts/contrast.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/logic-test.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.1",
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource-variable/newsreader": "^6.0.1",
+    "@fontsource-variable/nunito": "^6.0.1",
+    "@fontsource-variable/oxanium": "^6.0.0",
+    "@fontsource-variable/pixelify-sans": "^6.0.0",
+    "@fontsource-variable/sora": "^6.0.1",
+    "@fontsource-variable/space-grotesk": "^6.0.1",
+    "@fontsource/chakra-petch": "^6.0.1",
+    "@fontsource/space-mono": "^6.0.1",
+    "@supabase/supabase-js": "^2.121.0",
+    "@zxing/library": "^0.21.3",
+    "lucide-react": "^0.460.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
