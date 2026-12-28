@@ -66,11 +66,12 @@ function useLayer(onClose: () => void) {
   }, []);
   return { box, z };
 }
-export function Sheet({ title, onClose, children, foot, tall, head }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; tall?: boolean; head?: ReactNode }) {
+/** `search`: while the keyboard is up, everything but the search box and its results steps aside. */
+export function Sheet({ title, onClose, children, foot, tall, head, search }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; tall?: boolean; head?: ReactNode; search?: boolean }) {
   const { box, z } = useLayer(onClose), id = useId(), [y, setY] = useState(0), start = useRef<number | null>(null);
   return createPortal(<div className="over" style={{ zIndex: z }}>
     <div className="scrim" onClick={onClose} />
-    <div ref={box} className={`sheet ${tall ? 'tall' : ''}`} role="dialog" aria-modal aria-labelledby={id} tabIndex={-1} style={y ? { transform: `translateY(${y}px)` } : undefined}>
+    <div ref={box} className={`sheet ${tall ? 'tall' : ''} ${search ? 'finds' : ''}`} role="dialog" aria-modal aria-labelledby={id} tabIndex={-1} style={y ? { transform: `translateY(${y}px)` } : undefined}>
       <div className="grab" onPointerDown={(e) => { start.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (start.current != null) setY(Math.max(0, e.clientY - start.current)); }}
         onPointerUp={() => { start.current = null; if (y > 90) onClose(); else setY(0); }} onPointerCancel={() => { start.current = null; setY(0); }} />
       <div className="sheet-head"><h2 className="h2 trunc" id={id}>{title}</h2><div className="row g4">{head}<IconButton icon={X} label="Close" onClick={onClose} /></div></div>

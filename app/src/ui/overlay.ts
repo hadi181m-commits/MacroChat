@@ -55,8 +55,11 @@ export function startKeyboard() {
     const typing = !!a && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable);
     el.style.setProperty('--kb', `${kb > 80 ? kb : 0}px`);
     el.toggleAttribute('data-kb', kb > 80 || (typing && tallest - v.height > 140));
-    if (typing && (kb > 80 || tallest - v.height > 140)) requestAnimationFrame(() => a!.scrollIntoView({ block: 'nearest' }));
+    // Only scroll when the field is really covered, or a pinned search box would push its own results away.
+    if (typing && (kb > 80 || tallest - v.height > 140)) requestAnimationFrame(() => { const r = a!.getBoundingClientRect(), b = a!.closest('.sheet-body,.scroll')?.getBoundingClientRect(); if (b && (r.top < b.top || r.bottom > b.bottom)) a!.scrollIntoView({ block: 'center' }); });
   };
-  v.addEventListener('resize', f); v.addEventListener('scroll', f);
+  v.addEventListener('resize', f); v.addEventListener('scroll', f); addEventListener('resize', f);
+  // Moving between fields, or leaving them, changes the answer without any resize.
+  const later = () => setTimeout(f, 60); document.addEventListener('focusin', later); document.addEventListener('focusout', later);
   addEventListener('orientationchange', () => { tallest = 0; setTimeout(f, 300); });
 }

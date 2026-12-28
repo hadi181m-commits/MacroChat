@@ -62,7 +62,7 @@ export function Composer({ onAsked, onChat, autoFocus, draft }: { onAsked?: () =
     <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { file(e.target.files?.[0]); e.target.value = ''; }} /><input ref={pic} type="file" accept="image/*" hidden onChange={(e) => { file(e.target.files?.[0]); e.target.value = ''; }} />
     {open === 'more' && <Dialog title="Add a photo" onClose={() => setOpen('')}><p className="dim sm">A meal, or the nutrition label on the pack. Labels give the most exact numbers.</p><Button onClick={() => { setOpen(''); cam.current?.click(); }}><Camera size={19} />Take a photo</Button><Button onClick={() => { setOpen(''); pic.current?.click(); }}><ImagePlus size={19} />Choose a picture</Button></Dialog>}
     {open === 'meal' && <Dialog title="Log to which meal?" onClose={() => setOpen('')}><MealPicker value={m} onChange={(v) => { setMeal(v); setOpen(''); }} /><p className="sm dim">Until you pick one, this follows the time of day.</p></Dialog>}
-    {open === 'history' && <AddFood start="history" meal={m} onClose={() => setOpen('')} />}{open === 'search' && <AddFood meal={m} onClose={() => setOpen('')} />}
+    {open === 'history' && <AddFood start="history" meal={m} onClose={() => setOpen('')} />}{open === 'search' && <AddFood typing meal={m} onClose={() => setOpen('')} />}
     {open === 'scan' && <Scanner onClose={() => setOpen('')} onManual={() => setOpen('manual')} onFood={(f) => { setOpen(''); setFood(f); }} />}{open === 'manual' && <EntrySheet meal={m} onClose={() => setOpen('')} />}
     {food && <Portion pick={{ kind: 'db', f: food }} meal={m} onClose={() => setFood(null)} onDone={() => setFood(null)} />}
   </>;

@@ -29,7 +29,7 @@ const Result = ({ name, brand, sub, kcal, tag, on, onOpen, onQuick }: { name: st
   <button type="button" className="tap grow" onClick={onOpen}><span className="grow"><span className="trunc" style={{ fontWeight: 600, display: 'block' }}>{name}</span><span className="xs dim trunc" style={{ display: 'block' }}>{brand ? `${brand}, ` : ''}<span className="num">{sub}</span></span></span><Tag on={on}>{tag}</Tag><b className="num">{n0(kcal)}</b></button>
   {onQuick && <IconButton icon={Plus} kind="fill" label={`Log ${name} now`} onClick={onQuick} />}</li>;
 
-export function AddFood({ meal, start = 'all', onClose }: { meal: MealId; start?: 'all' | 'history'; onClose: () => void }) {
+export function AddFood({ meal, start = 'all', typing, onClose }: { meal: MealId; start?: 'all' | 'history'; typing?: boolean; onClose: () => void }) {
   const lib = useStore((s) => s.foodlib), today = useStore((s) => s.today), [q, setQ] = useState(''), [src, setSrc] = useState<'all' | 'history'>(start);
   const [off, setOff] = useState<{ q: string; list: DbFood[]; state: 'idle' | 'busy' | 'done' | 'error' }>({ q: '', list: [], state: 'idle' });
   const [pick, setPick] = useState<Pick | null>(null), [manual, setManual] = useState<string | null>(null), [scan, setScan] = useState(false);
@@ -42,13 +42,13 @@ export function AddFood({ meal, start = 'all', onClose }: { meal: MealId; start?
   }, [q, src]);
   const quick = (f: LibFood) => { logFoods([{ ...scaleFood(f, f.grams), meal: meal || f.meal }], 'No AI used'); onClose(); };
   const none = q.trim() && !mine.length && !common.length && (src === 'history' || (off.state === 'done' && !off.list.length));
-  return <Sheet tall title={start === 'history' ? 'Food history' : 'Add food'} onClose={onClose}>
+  return <Sheet tall search title={start === 'history' ? 'Food history' : 'Add food'} onClose={onClose}>
     <div className="stack g12" style={{ position: 'sticky', top: -4, zIndex: 2, background: 'var(--bg-elevated)', margin: '-4px -20px 0', padding: '4px 20px 10px' }}>
-      <div className="search"><Search size={19} /><input autoFocus className="in" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search foods" aria-label="Search foods" autoComplete="off" enterKeyHint="search" /></div>
-      <div className="row"><Button size="small" className="grow" onClick={() => setScan(true)}><ScanBarcode size={18} />Scan</Button><Button size="small" className="grow" onClick={() => setManual(q)}><PencilLine size={17} />By hand</Button></div>
-      <Segmented full label="Search in" value={src} onChange={setSrc} options={[{ id: 'all', label: 'Everything' }, { id: 'history', label: 'My history' }]} />
+      <div className="search"><Search size={19} /><input autoFocus={typing} className="in" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search foods" aria-label="Search foods" autoComplete="off" enterKeyHint="search" /></div>
+      <div className="row kb-hide"><Button size="small" className="grow" onClick={() => setScan(true)}><ScanBarcode size={18} />Scan</Button><Button size="small" className="grow" onClick={() => setManual(q)}><PencilLine size={17} />By hand</Button></div>
+      <div className="kb-hide"><Segmented full label="Search in" value={src} onChange={setSrc} options={[{ id: 'all', label: 'Everything' }, { id: 'history', label: 'My history' }]} /></div>
     </div>
-    {!q && <p className="sm dim">Foods you log often. Tap one to change the amount, or + to log the same as last time. No AI needed.</p>}
+    {!q && <p className="sm dim kb-hide">Foods you log often. Tap one to change the amount, or + to log the same as last time. No AI needed.</p>}
     <ul className="list">
       {mine.map((f) => <Result key={f.key} name={f.name} sub={`${f.grams} g, ${ago(f.last, today)}`} kcal={f.calories} tag="Yours" on onOpen={() => setPick({ kind: 'lib', f })} onQuick={() => quick(f)} />)}
       {common.map((f) => <Result key={f.id} name={f.name} sub="per 100 g" kcal={f.per100.kcal} tag="Built in" onOpen={() => setPick({ kind: 'db', f })} />)}
