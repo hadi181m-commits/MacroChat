@@ -1,13 +1,12 @@
 import { readJson, readRoutinesJson } from '../logic/json';
-import { cleanItem, kcalOf, num, r1, sum } from '../logic/nutrition';
+import { cleanItem, kcalOf, num, sum } from '../logic/nutrition';
 import { exerciseList } from '../logic/lifting';
-import { dbName, keyOf } from '../logic/foods';
 import { uid } from '../logic/dates';
-import type { ChatMsg, DbFood, FoodDraft, FoodItem, Routine, TargetEntry } from '../logic/types';
-import type { AiRequest, Services } from './types';
+import type { ChatMsg, FoodDraft, FoodItem, LibFood, Routine, TargetEntry } from '../logic/types';
+import type { AiRequest, MealFood, MealResult, Services } from './types';
 
-/* ---------- Daily budget, mirrored from the ai-proxy function ---------- */
-export const AI_BUDGET = 80;
+/* ---------- Daily allowance. meal-ai stops at 120 points and ai-proxy at 80, on one shared counter ---------- */
+export const AI_BUDGET = 120, PROXY_BUDGET = 80;
 const USE_KEY = 'mc_ai_used';
 const utcDay = () => new Date().toISOString().slice(0, 10);
 const listeners = new Set<() => void>();
@@ -35,124 +34,52 @@ async function ask<T>(s: Services, req: Omit<AiRequest, 'model'>, read: (t: stri
     if (r.status !== 429 && r.status !== 401) setAiUsed(Math.min(AI_BUDGET, aiUsed() + costOf(full)));
     if (r.ok) { const out = read(text(r.body)); if (out) return out; err = new AiError(unreadable, 'unreadable'); continue; }
     const m = r.body?.error?.message || '';
-    if (r.status === 429 && /limit/i.test(m)) { setAiUsed(AI_BUDGET); throw new AiError('Today’s AI allowance is used up. It resets at 3:00 AM Kuwait time.', 'limit'); }
+    if (r.status === 429 && /limit/i.test(m)) { setAiUsed(Math.max(PROXY_BUDGET, aiUsed())); throw new AiError('Today’s allowance for this is used up. It resets at 3:00 AM Kuwait time.', 'limit'); }
     if (r.status === 401) throw new AiError('Sign in to use AI.', 'limit');
     if (r.status === 413) throw new AiError('That file is too large. Try fewer pages or paste the text.', 'unreadable');
   }
   throw err;
 }
 
-/* ---------- Chat logging ---------- */
+/* ---------- Food chat ---------- */
+/** dataUrl is the small copy kept in the chat, base64 the sharp one the AI reads. */
 export interface Photo { dataUrl: string; base64: string; mimeType: string }
-export async function askFood(s: Services, a: { text: string; photo: Photo | null; today: FoodItem[]; target: TargetEntry; msgs: ChatMsg[]; allIds: Set<string> }) {
-  const t = sum(a.today);
-  const system = `You are an expert nutritionist and precision macro calculator assistant.
-Today's totals before this message: ${Math.round(t.calories)} kcal (${t.protein.toFixed(1)}g Protein, ${t.carbs.toFixed(1)}g Carbs, ${t.fat.toFixed(1)}g Fat).
-Daily goals: ${kcalOf(a.target)} kcal (${a.target.protein}g Protein, ${a.target.carbs}g Carbs, ${a.target.fat}g Fat).
-
-Analyze the user's message and/or attached photo (which may be a Nutrition Facts label, food packaging, or a plate of food).
-- If an image of a nutrition facts label is provided, read the values per serving or per 100g. If the user says how many grams they ate, scale the label values to that exact weight. Otherwise use the serving size or 100g shown.
-- If an image of a meal is provided, identify the foods, estimate their gram weight (or use the user's stated grams), and calculate their macros.
-- Extract each distinct food with its gram weight and macros into 'items', and give a friendly, concise 'reply'.
-- The food log below is the only source of truth for what has been eaten. Earlier chat messages may mention foods that were later deleted; never count those. Treat each new message as a fresh report of what was just eaten.
-- Use the conversation and the log when the user refers to something earlier ("I had another one", "same as before").
-- If the user is only asking a question, return an empty 'items' array and answer in 'reply'. Never repeat items already logged unless the user ate them again.
-
-Today's food log so far:
-${a.today.length ? [...a.today].reverse().map((i) => `- ${i.name}, ${i.grams}g, ${i.calories} kcal, ${i.protein}g P, ${i.carbs}g C, ${i.fat}g F`).join('\n') : '(nothing logged yet)'}`;
-  const hist: { role: 'user' | 'assistant'; content: string }[] = [];
-  for (const m of a.msgs.filter((x) => !x.failed).slice(-6)) {
-    let c = m.content || '';
-    const kept = (m.itemsAdded || []).filter((i) => a.allIds.has(i.id)), gone = (m.itemsAdded || []).filter((i) => !a.allIds.has(i.id));
-    if (kept.length) c += ' [Logged: ' + kept.map((i) => `${i.name} ${i.grams}g ${i.calories}kcal`).join('; ') + ']';
-    if (gone.length) c += ' [The user later deleted this from their log, so it does not count as eaten: ' + gone.map((i) => i.name).join('; ') + ']';
-    if (m.imageDataUrl) c += ' [photo attached]';
-    const last = hist[hist.length - 1];
-    if (last?.role === m.role) last.content += '\n' + c; else if (hist.length || m.role === 'user') hist.push({ role: m.role, content: c });
-  }
-  if (hist[hist.length - 1]?.role === 'user') hist.pop();
-  const content: unknown[] = [];
-  if (a.photo) content.push({ type: 'image', source: { type: 'base64', media_type: a.photo.mimeType, data: a.photo.base64 } });
-  content.push({ type: 'text', text: (a.text || 'Please read the nutrition facts label or identify the food in this photo, calculate the macros in grams, and log it.') + `
-
-Return ONLY valid JSON, no markdown: {"reply": string, "items": [{"name": string, "grams": number, "calories": number, "protein": number, "carbs": number, "fat": number, "meal": "breakfast"|"lunch"|"dinner"|"snacks"|"", "lookup": string}]} . Set meal only when the user clearly says which meal it was for; otherwise use an empty string. Set lookup to a short brand-plus-product search phrase (for example "kinder card" or "snickers bar") for EVERY packaged, branded, store-bought, chain-restaurant, snack, drink, cereal, sauce, bar, protein or supplement item, even when you think you know the numbers, because the app checks them in a food database; use an empty string only for plain generic foods and home cooking. Never mention lookups, databases or verification in your reply text. Keep the reply to one short sentence confirming what was logged; do not ask whether it was a duplicate and do not offer to remove it unless the user asks. For plain foods use standard USDA values and respect cooked versus raw` });
-  const out = await ask(s, { max_tokens: 1500, system, messages: [...hist, { role: 'user', content }] },
-    (x) => { const j = readJson<any>(x); return j && Array.isArray(j.items) ? j : null; }, 'I could not read the AI answer, so nothing was logged.');
-  return verify(s, out, a.text);
-}
-
-const words = (t: string) => keyOf(t).normalize('NFKD').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
-function rank(q: string, foods: DbFood[]) {
-  const w = words(q), ok = foods.filter((f) => f.per100.kcal > 0 || f.per100.p + f.per100.c + f.per100.f > 0), good = ok.filter((f) => !f.suspect);
-  const score = (f: DbFood) => { const h = new Set(words(`${f.brand} ${f.name}`)); return (w.length ? w.filter((x) => h.has(x)).length / w.length : 0) * 10 + (f.serving ? 1 : 0) + Math.min(2, Math.log10(1 + (f.popular || 0)) / 2); };
-  return (good.length ? good : ok).map((f) => [score(f), f] as const).sort((a, b) => b[0] - a[0]).slice(0, 8).map((x) => x[1]);
-}
-const cheap = async (s: Services, r: Omit<AiRequest, 'model'>) => {
-  const req: AiRequest = { ...r, model: 'claude-haiku-5-5' }, res = await s.ai.send(req);
-  if (res.ok) setAiUsed(Math.min(AI_BUDGET, aiUsed() + costOf(req)));
-  return res;
+const plain = (i: MealFood) => ({ name: i.name, grams: i.grams, calories: i.calories, protein: i.protein, carbs: i.carbs, fat: i.fat, meal: i.meal || '' });
+const when = (id: string) => Number(id.match(/\d{13}/)?.[0] || 0);
+/** Only claims a source when something was really looked up or read off a label. */
+const sourceOf = (r: MealResult, looked: boolean) => {
+  const w = r.basis === 'label' ? 'Label' : looked ? { official: 'Official', database: 'Web', estimate: '' }[r.basis] : '';
+  return w ? [w, r.source].filter(Boolean).join(' · ').slice(0, 40) : '';
 };
-/** Branded foods: check Open Food Facts first, then the web, and say plainly what stayed an estimate. */
-async function verify(s: Services, out: { reply: string; items: any[] }, said: string): Promise<{ reply: string; items: FoodDraft[] }> {
-  const strip = (l: any[]): FoodDraft[] => l.map(({ lookup: _l, ...x }) => { const { id: _i, date: _d, timestamp: _t, ...c } = cleanItem(x); return c; });
-  const look = out.items.map((it, index) => ({ it, index, q: String(it.lookup || '').trim() })).filter((x) => x.q).slice(0, 4);
-  if (!look.length) return { reply: out.reply || '', items: strip(out.items) };
-  const found = await Promise.all(look.map(async (x) => ({ ...x, cands: await s.foods.search(x.q).then((l) => rank(x.q, l)).catch(() => null as DbFood[] | null) })));
-  const withC = found.filter((x) => x.cands?.length), items = out.items.map((x) => ({ ...x })), checked: string[] = [], web: string[] = [];
-  let open = look.map((x) => x.index), picks: any[] = [];
-  if (withC.length) try {
-    const r = await cheap(s, {
-      max_tokens: 500,
-      system: `You match foods someone ate to database products. For each food you get the user's words, a draft estimate, and candidate products from Open Food Facts (id, name, brand, per 100 g values, and serving size in grams when known).
-Choose the candidate that is the same product the person ate: same brand and product line, not just a similar snack. If none is clearly the same product, answer null.
-grams is the total weight they ate. If they gave a count (for example 1 card, 2 bars, a can) and the chosen candidate has a serving size, use serving grams times the count. Otherwise use the draft grams if they look reasonable for the product, or a sensible weight from the package size.
-Return ONLY compact JSON: {"picks":[{"index":number,"match":string|null,"grams":number}]}`,
-      messages: [{ role: 'user', content: `User said: "${said}"\n\n` + withC.map((g) => `Food #${g.index}: "${g.it.name}", draft ${g.it.grams} g. Search: "${g.q}"\n` + g.cands!.map((c) => `  - id=${c.id} | ${c.brand ? c.brand + ' ' : ''}${c.name} | per 100 g: ${c.per100.kcal} kcal, ${c.per100.p} P, ${c.per100.c} C, ${c.per100.f} F${c.serving ? ` | serving ${c.serving.g} g (${c.serving.label})` : ''}`).join('\n')).join('\n\n') }],
+export type Correction = { id: string; to: FoodDraft };
+export async function askFood(s: Services, a: { text: string; photo: Photo | null; today: FoodItem[]; recent: LibFood[]; target: TargetEntry; msgs: ChatMsg[] }): Promise<{ reply: string; add: FoodDraft[]; change: Correction[]; remove: string[] }> {
+  const t = sum(a.today), g = a.target, since = Date.now() - 12 * 36e5;
+  let r;
+  try {
+    r = await s.ai.meal({
+      text: a.text, image: a.photo ? { type: a.photo.mimeType, data: a.photo.base64 } : null,
+      history: a.msgs.filter((m) => !m.failed && when(m.id) > since).slice(-10).map((m) => ({ role: m.role, content: (m.content || '') + (m.imageDataUrl ? ' [photo attached]' : '') })),
+      log: a.today.map((i) => ({ id: i.id, ...plain(i) })), recent: a.recent.slice(0, 60).map(plain),
+      totals: `${Math.round(t.calories)} kcal, ${Math.round(t.protein)} g protein, ${Math.round(t.carbs)} g carbs, ${Math.round(t.fat)} g fat`,
+      targets: `${kcalOf(g)} kcal, ${g.protein} g protein, ${g.carbs} g carbs, ${g.fat} g fat`,
+      now: new Date().toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
     });
-    if (r.ok) picks = readJson<any>(text(r.body))?.picks || [];
-  } catch { /* fall through to the web */ }
-  for (const f of withC) {
-    const p = picks.find((x) => num(x.index) === f.index), c = p?.match ? f.cands!.find((x) => x.id === p.match) : null, g = num(p?.grams);
-    if (!c || !(g > 0 && g < 3000)) continue;
-    const k = g / 100;
-    items[f.index] = { ...items[f.index], name: dbName(c), grams: g, calories: c.per100.kcal * k, protein: r1(c.per100.p * k), carbs: r1(c.per100.c * k), fat: r1(c.per100.f * k), src: 'Open Food Facts' };
-    checked.push(items[f.index].name); open = open.filter((i) => i !== f.index);
-  }
-  if (open.length) try {
-    const todo = look.filter((x) => open.includes(x.index)).slice(0, 2);
-    const r = await cheap(s, {
-      max_tokens: 800, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }],
-      system: `You find the real nutrition facts of packaged foods on the web using the search tool.
-For each food, search for the exact product (brand and name) and read the nutrition label values from the brand's own site, a major retailer or a nutrition database. Prefer per-serving or per-piece values and the pack weight shown there.
-Then give the totals for what the person ate (their count times the piece weight). If you cannot find reliable label values for the exact product, set found to false. Never guess.
-Return ONLY compact JSON: {"foods":[{"index":number,"found":boolean,"product":string,"grams":number,"calories":number,"protein":number,"carbs":number,"fat":number,"url":string}]}`,
-      messages: [{ role: 'user', content: `User said: "${said}"\n\nFoods to look up:\n${todo.map((u) => `#${u.index}: ${u.it.name} (search: ${u.q}; draft ${u.it.grams} g)`).join('\n')}` }],
-    });
-    if (r.ok && (r.body.content || []).some((x: any) => x.type === 'web_search_tool_result')) for (const f of readJson<any>(text(r.body))?.foods || []) {
-      const i = num(f.index); if (!f.found || !open.includes(i) || !(num(f.grams) > 0 && num(f.grams) < 3000)) continue;
-      let host = 'web'; try { host = new URL(f.url).hostname.replace(/^www\./, ''); } catch { /* keep "web" */ }
-      items[i] = { ...items[i], name: String(f.product || items[i].name).replace(/\s*\([^)]*\)\s*$/, ''), grams: f.grams, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat, src: `Web: ${host}`.slice(0, 40) };
-      web.push(items[i].name); open = open.filter((x) => x !== i);
-    }
-  } catch { /* keep the estimate */ }
-  const names = open.map((i) => items[i].name);
-  const note = [
-    checked.length ? `Checked against Open Food Facts: ${checked.join(', ')}.` : '', web.length ? `Label values found on the web: ${web.join(', ')}.` : '',
-    names.length ? `Couldn't verify ${names.join(', ')}, so ${names.length > 1 ? 'those are estimates' : 'that is an estimate'}. A photo of the label gives exact numbers.` : '',
-  ].filter(Boolean).join(' ');
-  return { reply: [out.reply, note].filter(Boolean).join('\n'), items: strip(items) };
+  } catch (e: any) { throw /sign in/i.test(e?.message) ? new AiError('Sign in to use the AI chat.', 'limit') : new AiError('The AI could not be reached.', 'busy'); }
+  if (r.status !== 429 && r.status !== 401) setAiUsed(Math.min(AI_BUDGET, aiUsed() + 1));
+  if (r.status === 429) { setAiUsed(AI_BUDGET); throw new AiError('Today’s AI allowance is used up. It resets at 3:00 AM Kuwait time.', 'limit'); }
+  if (!r.ok || !r.body.reply) throw new AiError(`${(r.body.error || 'The AI could not finish that').replace(/\.$/, '')}.`, 'busy');
+  const looked = !!r.body.usage?.searches, draft = (x: MealResult): FoodDraft => { const { id: _i, date: _d, timestamp: _t, ...c } = cleanItem({ ...x, meal: x.meal as any, src: sourceOf(x, looked) || undefined }); return c; };
+  return { reply: r.body.reply, add: (r.body.add || []).map(draft), change: (r.body.change || []).map((c) => ({ id: c.id, to: draft(c) })), remove: r.body.remove || [] };
 }
 
 /* ---------- Routines from text, PDF or screenshots ---------- */
 const b64 = (f: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => no(new Error('Could not read that file.')); r.readAsDataURL(f); });
-export async function shrink(f: Blob, max = 1100): Promise<Photo> {
+export async function shrink(f: Blob, max = 1568): Promise<Photo> {
   const url = URL.createObjectURL(f);
   try {
     const img = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not open that image.')); i.src = url; });
-    const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
-    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-    const dataUrl = c.toDataURL('image/jpeg', 0.82);
-    return { dataUrl, base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' };
+    const at = (m: number, q: number) => { const k = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+    return { dataUrl: at(800, 0.8), base64: at(max, 0.86).split(',')[1], mimeType: 'image/jpeg' };
   } finally { URL.revokeObjectURL(url); }
 }
 export async function askRoutines(s: Services, plan: string, files: File[]): Promise<{ routines: Routine[]; note: string }> {

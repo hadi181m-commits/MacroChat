@@ -36,7 +36,8 @@ export function liveServices(): Services {
       async stamp() { const { data, error } = await sb.from('app_data').select('updated_at').maybeSingle(); if (error) throw error; return data ? data.updated_at : null; },
       async push(id, d) { const { data, error } = await sb.from('app_data').upsert({ user_id: id, data: d }, { onConflict: 'user_id' }).select('updated_at').single(); if (error) throw error; return data.updated_at; },
     },
-    ai: { async send(req) { const r = await call('ai-proxy', req); return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) }; } },
+    ai: { async meal(req) { const r = await call('meal-ai', req); return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) }; },
+      async send(req) { const r = await call('ai-proxy', req); return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) }; } },
     foods: makeFoods(async (q) => { const r = await call('ai-proxy', { off_query: q }); if (!r.ok) throw new Error('Open Food Facts could not be reached.'); return (await r.json()).products || []; }),
   };
 }

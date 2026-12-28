@@ -13,7 +13,7 @@ React and TypeScript, bundled into one page by esbuild. No CSS framework.
 
 ## Layout
 - `src/logic/` pure functions: nutrition, food matching, lifting, body, coach, sync merge. No React, no network.
-- `src/services/` `types.ts` holds the interfaces. `live.ts` is Supabase and the ai-proxy function, `off.ts` is Open Food Facts, `ai.ts` holds the prompts and answer parsing, `demo.ts` is the sample version of all of it.
+- `src/services/` `types.ts` holds the interfaces. `live.ts` is Supabase, `off.ts` is Open Food Facts, `ai.ts` talks to the two AI functions (`meal-ai` for the food chat, `ai-proxy` for the coach, summaries and plan reading), `demo.ts` is the sample version of all of it.
 - `src/state/` `store.ts` is the data and its actions, `sync.ts` the cloud copy, `look.ts` the appearance.
 - `src/ui/` shared controls, charts, and `overlay.ts` (Back button stack and keyboard height).
 - `src/food`, `src/lift`, `src/body`, `src/settings` the screens.

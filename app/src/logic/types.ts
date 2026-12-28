@@ -34,6 +34,8 @@ export interface ChatMsg {
   id: string; role: 'user' | 'assistant'; content: string; timestamp: string;
   itemsAdded?: FoodItem[]; imageDataUrl?: string | null;
   via?: 'history' | 'ai' | 'offline' | 'barcode'; failed?: string;
+  /** Set when a correction changed or removed entries: how they were before, so it can be undone. */
+  itemsChanged?: FoodItem[]; undo?: FoodItem[] | null; undone?: boolean; ai?: boolean;
 }
 export interface LibFood extends Macros {
   key: string; name: string; grams: number; calories: number;

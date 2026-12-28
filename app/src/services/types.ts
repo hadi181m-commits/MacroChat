@@ -21,7 +21,16 @@ export interface AiRequest {
   messages: { role: 'user' | 'assistant'; content: unknown }[]; tools?: unknown[];
 }
 export interface AiResponse { ok: boolean; status: number; body: any }
+export interface MealFood { name: string; grams: number; calories: number; protein: number; carbs: number; fat: number; meal: string }
+export interface MealRequest {
+  text: string; image: { type: string; data: string } | null; history: { role: 'user' | 'assistant'; content: string }[];
+  log: (MealFood & { id: string })[]; recent: MealFood[]; totals: string; targets: string; now: string;
+}
+export type MealResult = MealFood & { basis: 'official' | 'label' | 'database' | 'estimate'; source: string };
+export interface MealAnswer { reply: string; add: MealResult[]; change: (MealResult & { id: string })[]; remove: string[]; usage?: { searches: number } }
 export interface AiService {
+  /** Your meal-ai function: the food chat. Looks brands and restaurants up on the web, and can correct the log. */
+  meal(req: MealRequest): Promise<{ ok: boolean; status: number; body: Partial<MealAnswer> & { error?: string } }>;
   /** Your ai-proxy function. The Anthropic key never reaches the browser. */
   send(req: AiRequest): Promise<AiResponse>;
 }
