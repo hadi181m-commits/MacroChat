@@ -14,7 +14,8 @@ export const services: Services = __DEMO__ ? demoServices() : liveServices();
 /* ---------- Storage. Same keys as the previous version, so existing data is picked up as it is. ---------- */
 const P = __DEMO__ ? 'demo_' : '';
 export const load = <T,>(k: string, d: T): T => { try { const r = localStorage.getItem(P + k); return r ? (JSON.parse(r) as T) : d; } catch { return d; } };
-export const save = (k: string, v: unknown) => { try { localStorage.setItem(P + k, JSON.stringify(v)); return true; } catch { return false; } };
+/** False only when the device is really full. Blocked storage, as in a private window, is not that. */
+export const save = (k: string, v: unknown) => { try { localStorage.setItem(P + k, JSON.stringify(v)); return true; } catch (e) { return !(e instanceof DOMException && e.name === 'QuotaExceededError'); } };
 export const raw = {
   get: (k: string) => { try { return localStorage.getItem(P + k); } catch { return null; } },
   set: (k: string, v: string | null) => { try { v === null ? localStorage.removeItem(P + k) : localStorage.setItem(P + k, v); } catch { /* private window */ } },

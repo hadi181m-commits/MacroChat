@@ -45,21 +45,28 @@ export function useBack(open: boolean, close: () => void) {
   }, [open]);
 }
 
-/** Publishes the keyboard height as --kb. Browsers that shrink the page themselves report 0, and need nothing. */
+const isText = (e: Element | null): e is HTMLElement => !!e && (e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !/^(date|file|checkbox|radio|range|color)$/.test((e as HTMLInputElement).type)));
+/** Publishes the keyboard height as --kb. Browsers that shrink the page themselves report 0, and need nothing.
+    Inside another app's frame (the preview) the keyboard is drawn over the page and nothing is reported at all,
+    so there a focused text field on a touch screen counts as "keyboard up", at about half the height. */
 export function startKeyboard() {
   const v = window.visualViewport, el = document.documentElement; if (!v) return;
-  let tallest = v.height;
+  let framed = false; try { framed = window.self !== window.top; } catch { framed = true; }
+  const silent = framed && matchMedia('(pointer:coarse)').matches;
+  let tallest = v.height, since = 0;
   const f = () => {
-    const kb = Math.round(innerHeight - v.height - v.offsetTop), a = document.activeElement as HTMLElement | null;
-    tallest = Math.max(tallest, v.height);
-    const typing = !!a && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable);
-    el.style.setProperty('--kb', `${kb > 80 ? kb : 0}px`);
-    el.toggleAttribute('data-kb', kb > 80 || (typing && tallest - v.height > 140));
+    const a = document.activeElement, typing = isText(a); tallest = Math.max(tallest, v.height);
+    let kb = Math.round(innerHeight - v.height - v.offsetTop); if (kb <= 80) kb = 0;
+    const shrunk = tallest - v.height > 140;
+    if (silent && typing && !kb && !shrunk && Date.now() - since > 250) kb = Math.round(innerHeight * 0.5);
+    const up = kb > 0 || (typing && shrunk);
+    el.style.setProperty('--kb', `${kb}px`); el.toggleAttribute('data-kb', up);
     // Only scroll when the field is really covered, or a pinned search box would push its own results away.
-    if (typing && (kb > 80 || tallest - v.height > 140)) requestAnimationFrame(() => { const r = a!.getBoundingClientRect(), b = a!.closest('.sheet-body,.scroll')?.getBoundingClientRect(); if (b && (r.top < b.top || r.bottom > b.bottom)) a!.scrollIntoView({ block: 'center' }); });
+    if (typing && up) requestAnimationFrame(() => { const r = a.getBoundingClientRect(), b = a.closest('.sheet-body,.scroll')?.getBoundingClientRect(); if (b && (r.top < b.top || r.bottom > b.bottom)) a.scrollIntoView({ block: 'center' }); });
   };
   v.addEventListener('resize', f); v.addEventListener('scroll', f); addEventListener('resize', f);
   // Moving between fields, or leaving them, changes the answer without any resize.
-  const later = () => setTimeout(f, 60); document.addEventListener('focusin', later); document.addEventListener('focusout', later);
+  document.addEventListener('focusin', () => { if (!el.hasAttribute('data-kb')) since = Date.now(); setTimeout(f, 60); setTimeout(f, 320); });
+  document.addEventListener('focusout', () => setTimeout(f, 60));
   addEventListener('orientationchange', () => { tallest = 0; setTimeout(f, 300); });
 }

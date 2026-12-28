@@ -188,7 +188,7 @@ textarea.in{min-height:140px;resize:none;line-height:1.5}
 .finder p{position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#fff;font-size:14px;font-weight:600}
 
 /* ---------- Lift ---------- */
-.session{position:fixed;inset:0;z-index:40;background:var(--bg-canvas);display:grid;grid-template-rows:auto minmax(0,1fr) auto;animation:rise .25s}
+.session{position:fixed;inset:0 0 var(--kb,0px);z-index:40;background:var(--bg-canvas);display:grid;grid-template-rows:auto minmax(0,1fr) auto;animation:rise .25s}
 .session-top{padding:calc(env(safe-area-inset-top) + 8px) 12px 12px;max-width:720px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:10px}
 .setbar{display:flex;gap:7px;height:16px}
 .setbar>button{display:flex;gap:2px;min-width:6px;position:relative}.setbar>button::after{content:"";position:absolute;inset:-14px 0}

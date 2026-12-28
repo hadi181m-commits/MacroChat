@@ -56,7 +56,7 @@ export function AddFood({ meal, start = 'all', typing, onClose }: { meal: MealId
     </ul>
     {off.state === 'busy' && <div className="stack g12" aria-label="Searching Open Food Facts"><Shimmer h={20} w="70%" /><Shimmer h={20} w="85%" /><Shimmer h={20} w="60%" /></div>}
     {off.state === 'error' && <div className="notice"><span>Open Food Facts can’t be reached right now. Your history and built-in foods still work.</span></div>}
-    {none && <div className="stack g12"><p className="dim">Nothing found for “{q.trim()}”.</p><Button onClick={() => setManual(q)}>Enter it by hand</Button></div>}
+    {none && <div className="stack g12"><p className="dim">{src === 'history' ? 'Not in your history' : 'Nothing found'}: “{q.trim()}”.</p>{src === 'history' && <Button kind="primary" onMouseDown={(e) => e.preventDefault()} onClick={() => setSrc('all')}>Search all foods</Button>}<Button onClick={() => setManual(q)}>Enter it by hand</Button></div>}
     {!lib.length && !q && <p className="dim">Your history is empty. Search above, or tell the chat what you ate.</p>}
     {pick && <Portion pick={pick} meal={meal} onClose={() => setPick(null)} onDone={() => { setPick(null); onClose(); }} />}
     {manual !== null && <EntrySheet name={manual} meal={meal} onClose={() => setManual(null)} onSaved={onClose} />}
