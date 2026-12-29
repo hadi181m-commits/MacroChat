@@ -12,7 +12,7 @@ React and TypeScript, bundled into one page by esbuild. No CSS framework.
 | `npm test` | checks parsing, merging, formulas and workout logic |
 
 To release: run `node scripts/build.mjs live`, copy `dist/live/` over the repository root, commit to `main`. GitHub Pages deploys it.
-The version before the redesign is tagged `before-redesign`.
+The version before the redesign is commit `a12a64c`.
 
 ## Layout
 - `src/logic/` pure functions: nutrition, food matching, lifting, body, coach, sync merge. No React, no network.
