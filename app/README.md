@@ -11,6 +11,9 @@ React and TypeScript, bundled into one page by esbuild. No CSS framework.
 | `npm run contrast` | checks all 128 looks against WCAG AA |
 | `npm test` | checks parsing, merging, formulas and workout logic |
 
+To release: run `node scripts/build.mjs live`, copy `dist/live/` over the repository root, commit to `main`. GitHub Pages deploys it.
+The version before the redesign is tagged `before-redesign`.
+
 ## Layout
 - `src/logic/` pure functions: nutrition, food matching, lifting, body, coach, sync merge. No React, no network.
 - `src/services/` `types.ts` holds the interfaces. `live.ts` is Supabase, `off.ts` is Open Food Facts, `ai.ts` talks to the two AI functions (`meal-ai` for the food chat, `ai-proxy` for the coach, summaries and plan reading), `demo.ts` is the sample version of all of it.
